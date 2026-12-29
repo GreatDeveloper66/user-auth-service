@@ -36,11 +36,11 @@ Logout is stateless: the server does not revoke tokens, so the client must disca
 
 | Method | Endpoint | Auth | Body | Description |
 | -------- | ---------- | ---- | ---- | ------------- |
-| GET | `/api/health` | none | — | Health check |
+| GET | `/api/health` | none | — | Health check: `200` when the database is reachable, `503` when it isn't |
 | POST | `/api/register` | none | `firstName`, `lastName`, `email`, `password`, `phone` | Register a new user and return a JWT |
 | POST | `/api/login` | none | `email` or `phone`, plus `password` or `code` | Authenticate and return a JWT |
 | POST | `/api/logout` | Bearer | — | Acknowledge logout (client removes the token) |
-| GET | `/api/profile` | Bearer | — | Get the current user's profile (password excluded) |
+| GET | `/api/profile` | Bearer | — | Get the current user's profile (public fields only) |
 | PATCH | `/api/update-profile` | Bearer | `firstName`, `lastName`, `phone` (all optional) | Update the current user's profile |
 | DELETE | `/api/delete-user` | Bearer | — | Delete the current user |
 | POST | `/api/forgot-password` | none | `email` | Email a 6-digit reset token (valid 15 minutes) |
@@ -82,7 +82,7 @@ SMTP_PASS=your_brevo_smtp_key
 EMAIL_FROM=KitchenWise <verified_sender@example.com>
 ```
 
-If MongoDB can't be reached, the service logs the error and keeps running: `/api/health` still responds, and database routes return 500.
+If MongoDB can't be reached, the service logs the error and keeps running. Routes that need the database return `503`, and each new request tries to reconnect, so the service recovers without a restart.
 
 `JWT_SECRET` must be the same value used by every service that verifies tokens.
 
@@ -92,7 +92,7 @@ If MongoDB can't be reached, the service logs the error and keeps running: `/api
 
 ### Prerequisites
 
-- Node.js v18+
+- Node.js 22.12 or later (needed by the tests)
 - A MongoDB connection string (`MONGO_URI`)
 
 ### Installation
@@ -108,6 +108,14 @@ npm install
 The app is deployed on Vercel, which imports the Express app exported from `src/server.js`.
 
 `npm run dev` and `npm start` both run `node src/server.js`, which listens on `PORT` (default 3000). Vercel imports the same file and does not use that listener. `npm run build` only runs `npm install`.
+
+### Testing
+
+```bash
+npm test
+```
+
+Runs every route against a temporary in-memory MongoDB with email faked, so it needs no `.env` and never touches real data. The first run downloads MongoDB. GitHub Actions runs the same tests on every push. `npm run test:watch` reruns them as you edit, and `npm run test:connection` checks the connection to the database in your `.env`.
 
 ---
 

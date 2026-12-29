@@ -151,6 +151,14 @@ const rejectOneTimeSecret = (res, result, kind) => {
   return res.status(400).json({ message: `Invalid or expired ${what}` });
 };
 
+// MongoDB's unique indexes on email and phone reject duplicates with this code.
+const isDuplicateKeyError = (error) => error.code === 11000;
+
+const rejectDuplicate = (res, error) => {
+  const message = error.keyPattern?.phone ? "Phone number already in use" : "User already exists";
+  return res.status(400).json({ message });
+};
+
 const sendEmail = async (email, subject, message) => {
   // Implement email sending logic here
   await emailService.sendEmail(email, subject, message);
@@ -197,6 +205,7 @@ export const registerUser = async (req, res) => {
       token,
     });
   } catch (error) {
+    if (isDuplicateKeyError(error)) return rejectDuplicate(res, error);
     res.status(500).json({ message: error.message });
   }
 };
@@ -377,47 +386,29 @@ export const logoutUser = async (req, res) => {
   }
 };
 
-export const getUserProfile = async (req, res) => {
-  try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader) return res.status(401).json({ message: "No token" });
-
-    const token = authHeader.split(" ")[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-
-    const user = await User.findById(decoded.id).select("-password");
-    if (!user) return res.status(404).json({ message: "User not found" });
-
-    res.json({ user });
-  } catch (err) {
-    res.status(401).json({ message: "Invalid token" });
-  }
+// The next three run after `protect`, which sets req.user (public fields only).
+export const getUserProfile = (req, res) => {
+  res.json({ user: req.user });
 };
 
 export const updateUserProfile = async (req, res) => {
   try {
     const { firstName, lastName, phone } = req.body;
-    const token = req.headers.authorization?.split(" ")[1];
-    const id = jwt.verify(token, process.env.JWT_SECRET).id;
-    const user = await User.findById(id);
-    if (!user) return res.status(404).json({ message: "User not found" });
+    const user = req.user;
     user.firstName = firstName || user.firstName;
     user.lastName = lastName || user.lastName;
     user.phone = phone || user.phone;
-    await user.updateOne(user);
+    await user.save();
     res.json({ message: "Profile updated", user });
   } catch (error) {
+    if (isDuplicateKeyError(error)) return rejectDuplicate(res, error);
     res.status(500).json({ message: error.message });
   }
 };
 
 export const deleteUser = async (req, res) => {
   try {
-    const token = req.headers.authorization?.split(" ")[1];
-    const id = jwt.verify(token, process.env.JWT_SECRET).id;
-    const user = await User.findById(id);
-    if (!user) return res.status(404).json({ message: "User not found" });
-    await user.deleteOne();
+    await req.user.deleteOne();
     res.json({ message: "User deleted" });
   } catch (error) {
     res.status(500).json({ message: error.message });

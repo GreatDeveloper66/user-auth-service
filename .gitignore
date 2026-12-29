@@ -18,3 +18,4 @@ coverage
 *.seed
 *.pid.lock
 .vercel
+.mongodb-binaries
